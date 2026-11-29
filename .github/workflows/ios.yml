@@ -1,0 +1,39 @@
+name: Build Ambulô iOS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.0'
+          channel: stable
+      - name: Build for iPhone
+        env:
+          AMBULO_PACKAGE_KEY: ${{ secrets.AMBULO_PACKAGE_KEY }}
+        run: |
+          mkdir source
+          openssl enc -d -aes-256-cbc -pbkdf2 -in source.zip.enc -pass env:AMBULO_PACKAGE_KEY | tar -xf - -C source
+          cd source
+          zsh -c 'flutter pub get'
+          flutter build ios --release --no-codesign
+          app=build/ios/iphoneos/Runner.app
+          test -f "$app/Runner"
+          xcrun vtool -show-build "$app/Runner"
+          mkdir Payload
+          mv "$app" Payload/
+          ditto -c -k --keepParent Payload ../Ambulo.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ambulo-iPhone
+          path: Ambulo.ipa
+          if-no-files-found: error
+          retention-days: 3
+
